@@ -10,6 +10,7 @@ let mainWindow;
 let activityTray;
 const activeProcesses = new Map();
 const cancelledJobs = new Set();
+const pausedJobs = new Set();
 let appUpdateCheckPromise = null;
 let appUpdateDownloadPromise = null;
 
@@ -113,7 +114,7 @@ function updateAssetForRelease(release) {
   if (process.platform === "darwin") {
     const architecture = process.arch === "arm64" ? /(?:arm64|apple.?silicon).*\.dmg$/i : /(?:x64|x86_64|intel).*\.dmg$/i;
     return assets.find((asset) => architecture.test(asset.name))
-      || assets.find((asset) => /\.dmg$/i.test(asset.name));
+      || assets.find((asset) => /universal.*\.dmg$/i.test(asset.name));
   }
   if (process.platform === "win32") {
     return assets.find((asset) => /(?:setup|installer).*\.exe$/i.test(asset.name))
@@ -139,6 +140,7 @@ async function checkForAppUpdate() {
       assetAvailable: Boolean(asset),
       assetName: asset?.name || "",
       assetSize: Number(asset?.size || 0),
+      assetDigest: asset?.digest || "",
       assetUrl: asset?.browser_download_url || "",
       releaseUrl: release.html_url || "https://github.com/lightscameratech-art/fluxsave/releases/latest"
     };
@@ -146,49 +148,36 @@ async function checkForAppUpdate() {
   try { return await appUpdateCheckPromise; } finally { appUpdateCheckPromise = null; }
 }
 
-function downloadUpdateFile(url, destination, redirects = 0) {
-  return new Promise((resolve, reject) => {
-    const temporary = `${destination}.download`;
-    const file = fs.createWriteStream(temporary);
-    const request = https.get(url, { headers: { "User-Agent": `FluxSave/${app.getVersion()}` } }, (response) => {
-      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
-        file.close();
-        fs.unlink(temporary, () => {});
-        if (redirects > 8) return reject(new Error("Too many update download redirects."));
-        return downloadUpdateFile(new URL(response.headers.location, url).toString(), destination, redirects + 1).then(resolve, reject);
-      }
-      if (response.statusCode !== 200) {
-        file.close();
-        fs.unlink(temporary, () => {});
-        return reject(new Error(`Update download failed (${response.statusCode}).`));
-      }
-      const total = Number(response.headers["content-length"] || 0);
-      let received = 0;
-      response.on("data", (chunk) => {
-        received += chunk.length;
-        send("app-update-progress", {
-          received,
-          total,
-          percent: total ? Math.min(100, (received / total) * 100) : 0
-        });
-      });
-      response.pipe(file);
-      file.on("finish", async () => {
-        try {
-          await new Promise((closeResolve) => file.close(closeResolve));
-          await fsp.rm(destination, { force: true });
-          await fsp.rename(temporary, destination);
-          resolve(destination);
-        } catch (error) { reject(error); }
-      });
-    });
+async function downloadUpdateFile(url, destination, redirects = 0) {
+  if (redirects > 8) throw new Error("Too many update download redirects.");
+  const response = await new Promise((resolve, reject) => {
+    const request = https.get(url, { headers: { "User-Agent": `FluxSave/${app.getVersion()}` } }, resolve);
     request.setTimeout(60000, () => request.destroy(new Error("Update download timed out.")));
-    request.on("error", (error) => {
-      file.close();
-      fs.unlink(temporary, () => {});
-      reject(error);
-    });
+    request.on("error", reject);
   });
+  if ([301,302,303,307,308].includes(response.statusCode) && response.headers.location) {
+    response.resume();
+    const next = new URL(response.headers.location, url);
+    if (next.protocol !== "https:") throw new Error("Unsafe update redirect.");
+    return downloadUpdateFile(next.toString(), destination, redirects + 1);
+  }
+  if (response.statusCode !== 200) {
+    response.resume();
+    throw new Error(`Update download failed (${response.statusCode}).`);
+  }
+  const temporary = `${destination}.${require("crypto").randomUUID()}.download`;
+  const total = Number(response.headers["content-length"] || 0);
+  let received = 0;
+  response.on("data", chunk => {
+    received += chunk.length;
+    send("app-update-progress", { received, total, percent: total ? Math.min(100, received / total * 100) : 0 });
+  });
+  try {
+    await require("stream/promises").pipeline(response, fs.createWriteStream(temporary, {flags:"wx"}));
+    if (total && received !== total) throw new Error("Incomplete update download.");
+    await fsp.rename(temporary, destination);
+    return destination;
+  } finally { await fsp.rm(temporary, {force:true}).catch(() => {}); }
 }
 
 async function ensureEngine() {
@@ -268,7 +257,7 @@ async function videoEngineVersion() {
 
 function run(executable, args, onLine, processKey = `system-${Date.now()}-${Math.random()}`) {
   return new Promise((resolve, reject) => {
-    const childProcess = spawn(executable, args, { windowsHide: true });
+    const childProcess = spawn(executable, args, { windowsHide: true, detached: !isWindows });
     activeProcesses.set(processKey, childProcess);
     let stdout = "";
     let stderr = "";
@@ -651,7 +640,7 @@ ipcMain.handle("app-info", async () => {
   try { engineVersion = await videoEngineVersion(); } catch (_) {}
   return {
     version: app.getVersion(),
-    buildDate: "2026-11-09",
+    buildDate: "2026-12-08",
     platform: process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : process.platform,
     architecture: process.arch,
     engineVersion
@@ -668,8 +657,17 @@ ipcMain.handle("download-app-update", async () => {
     if (!update.assetAvailable || !update.assetUrl) {
       throw new Error("This release does not include an installer for this computer.");
     }
-    const destination = path.join(app.getPath("downloads"), path.basename(update.assetName));
+    const updateFolder = await fsp.mkdtemp(path.join(app.getPath("downloads"), "FluxSave-update-"));
+    const destination = path.join(updateFolder, path.basename(update.assetName));
     await downloadUpdateFile(update.assetUrl, destination);
+    if (!/^sha256:[a-f0-9]{64}$/i.test(update.assetDigest)) {
+      throw new Error("Installer downloaded but not opened: this release has no SHA-256 verification digest.");
+    }
+    const hash = require("crypto").createHash("sha256");
+    for await (const chunk of fs.createReadStream(destination)) hash.update(chunk);
+    if (`sha256:${hash.digest("hex")}` !== update.assetDigest.toLowerCase()) {
+      throw new Error("Installer checksum mismatch. Do not install this file; download again.");
+    }
     const openError = await shell.openPath(destination);
     return {
       downloaded: true,
@@ -746,11 +744,15 @@ ipcMain.handle("instagram-login", async () => {
 ipcMain.handle("download", async (_event, job) => {
   const jobId = String(job.id || `download-${Date.now()}-${Math.random()}`);
   cancelledJobs.delete(jobId);
+  pausedJobs.delete(jobId);
   const engine = await ensureEngine();
   notifyDesktop("FluxSave download started", job.title || "Preparing your media");
   const folder = job.folder || app.getPath("downloads");
   await fsp.mkdir(folder, { recursive: true });
-  const workFolder = await fsp.mkdtemp(path.join(app.getPath("temp"), "fluxsave-"));
+  const workKey = require("crypto").createHash("sha256").update(JSON.stringify([jobId, job.url, job.mode, job.quality])).digest("hex");
+  const workFolder = path.join(app.getPath("userData"), "partial-downloads", workKey);
+  await fsp.mkdir(workFolder, { recursive: true });
+  let completed = false;
   try {
   const template = path.join(workFolder, "%(title).140B.%(ext)s");
   const args = [
@@ -853,7 +855,7 @@ ipcMain.handle("download", async (_event, job) => {
           highestReportedPercent = Math.max(highestReportedPercent, mappedPercent);
           send("download-progress", {
             jobId,
-            percent: highestReportedPercent,
+            percent: rawPercent,
             phase: "download",
             eta: match[2].trim(),
             etaScope: "current part",
@@ -862,7 +864,7 @@ ipcMain.handle("download", async (_event, job) => {
         }
         if (/\[Merger\]|Merging formats into|Post-process/i.test(line)) {
           highestReportedPercent = Math.max(highestReportedPercent, requiresH264Conversion ? 69 : 98);
-          send("download-progress", { jobId, percent: highestReportedPercent, phase: "finalize", eta: "", speed: "" });
+          send("download-progress", { jobId, percent: null, phase: "finalize", eta: "", speed: "" });
         }
         for (const part of line.trim().split("\n")) {
           if (path.isAbsolute(part.trim())) lastPath = part.trim();
@@ -915,7 +917,7 @@ ipcMain.handle("download", async (_event, job) => {
     const conversionStartedAt = Date.now();
     let conversionSpeed = "";
     notifyDesktop("FluxSave is processing", "Converting to playable H.264 MP4");
-    send("download-progress", { jobId, percent: 70, phase: "convert", etaSeconds: null, speed: "" });
+    send("download-progress", { jobId, percent: 0, phase: "convert", etaSeconds: null, speed: "" });
     await convertToH264Mp4(
       engine,
       sourcePath,
@@ -934,7 +936,7 @@ ipcMain.handle("download", async (_event, job) => {
             : null;
           send("download-progress", {
             jobId,
-            percent: 70 + fraction * 29,
+            percent: fraction * 100,
             phase: "convert",
             etaSeconds,
             speed: conversionSpeed
@@ -983,10 +985,12 @@ ipcMain.handle("download", async (_event, job) => {
   notifyDesktop("FluxSave download complete", path.basename(finalPath));
   send("engine-status", "Ready");
   send("download-progress", { jobId, percent: 100, phase: "done", etaSeconds: 0, speed: "" });
+  completed = true;
   return { path: finalPath, name: path.basename(finalPath) };
   } finally {
+    const discard = completed || (cancelledJobs.has(jobId) && !pausedJobs.has(jobId));
     cancelledJobs.delete(jobId);
-    await fsp.rm(workFolder, { recursive: true, force: true }).catch(() => {});
+    if (discard) await fsp.rm(workFolder, { recursive: true, force: true }).catch(() => {});
   }
 });
 
@@ -994,17 +998,33 @@ ipcMain.handle("show-file", async (_event, filePath) => {
   if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
 });
 
+function stopJob(jobId) {
+  const child = activeProcesses.get(jobId);
+  if (!child) return;
+  try {
+    if (!isWindows) process.kill(-child.pid, "SIGTERM");
+    else child.kill("SIGTERM");
+  } catch (error) { if (error.code !== "ESRCH") throw error; }
+}
+
 ipcMain.on("cancel-download", (_event, requestedJobId) => {
   if (requestedJobId) {
     const jobId = String(requestedJobId);
     cancelledJobs.add(jobId);
-    activeProcesses.get(jobId)?.kill("SIGTERM");
+    stopJob(jobId);
     return;
   }
   for (const [jobId, childProcess] of activeProcesses) {
     cancelledJobs.add(jobId);
-    childProcess.kill("SIGTERM");
+    stopJob(jobId);
   }
+});
+
+ipcMain.on("pause-download", (_event, id) => {
+  const jobId = String(id);
+  pausedJobs.add(jobId);
+  cancelledJobs.add(jobId);
+  stopJob(jobId);
 });
 
 function createWindow() {

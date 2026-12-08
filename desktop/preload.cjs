@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("fluxsave", {
   download: (job) => ipcRenderer.invoke("download", job),
   showFile: (filePath) => ipcRenderer.invoke("show-file", filePath),
   cancel: (jobId) => ipcRenderer.send("cancel-download", jobId),
+  pause: (jobId) => ipcRenderer.send("pause-download", jobId),
   onProgress: (callback) => ipcRenderer.on("download-progress", (_event, value) => callback(value)),
   onEngineStatus: (callback) => ipcRenderer.on("engine-status", (_event, value) => callback(value)),
   onAppUpdateProgress: (callback) => ipcRenderer.on("app-update-progress", (_event, value) => callback(value))

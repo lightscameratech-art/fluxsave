@@ -33,7 +33,7 @@
   </style>
 </head>
 <body>
-  <nav><div class="brand">⚡ FluxSave <span class="version-badge" id="version-badge">v1.5.1</span></div><div class="nav-actions"><div class="local">● Running locally</div><button class="settings-button" id="settings-open" type="button" aria-label="Open settings">⚙</button></div></nav>
+  <nav><div class="brand">⚡ FluxSave <span class="version-badge" id="version-badge">v1.5.2</span></div><div class="nav-actions"><div class="local">● Running locally</div><button class="settings-button" id="settings-open" type="button" aria-label="Open settings">⚙</button></div></nav>
   <aside class="settings" id="settings-panel">
     <div class="settings-head"><h2>Settings</h2><button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button></div>
     <div class="setting-row"><div class="setting-copy"><strong>Default download</strong><small>Mode selected after finding a link</small></div><select id="setting-mode"><option value="video">Video</option><option value="audio">MP3 Audio</option></select></div>
@@ -51,7 +51,7 @@
     <div class="setting-row"><div class="setting-copy"><strong>Video engine</strong><small id="engine-update-status">Manually check before packaging a release</small></div><button class="primary" id="engine-update" type="button">Update</button></div>
     <div class="setting-row"><div class="setting-copy"><strong>App update checks</strong><small>Checks one at a time in the background</small></div><select id="setting-updates"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="manual">Manual only</option></select></div>
     <div class="setting-row"><div class="setting-copy"><strong>FluxSave updates</strong><small id="app-update-status">Ready to check for updates</small></div><button class="primary" id="app-update-check" type="button">Check now</button><div class="update-card" id="app-update-card"><strong id="app-update-title"></strong><small id="app-update-notes"></small><div class="update-progress" id="app-update-progress"><i id="app-update-fill"></i></div><div class="update-actions"><button class="primary" id="app-update-download" type="button">Download update</button><button class="update-secondary" id="app-update-later" type="button">Later</button></div></div>
-    <div class="setting-row"><div class="setting-copy"><strong>About FluxSave</strong><small id="app-build-info">Loading version information…</small></div><div class="fixed-setting" id="app-version-info">v1.5.1</div></div>
+    <div class="setting-row"><div class="setting-copy"><strong>About FluxSave</strong><small id="app-build-info">Loading version information…</small></div><div class="fixed-setting" id="app-version-info">v1.5.2</div></div>
     <div class="setting-row"><div class="setting-copy"><strong>Compatibility</strong><small>Clean filenames and playable output</small></div><div class="fixed-setting">H.264 + AAC MP4<br>CLEAN NAMES</div></div>
     <button class="primary settings-save" id="settings-save" type="button">Save settings</button>
   </aside>
@@ -62,6 +62,8 @@
     <form class="inputbox" id="form"><input id="url" type="text" required placeholder="Paste a link — FluxSave will check it automatically..."><button class="primary" id="find">Find video →</button></form>
     <div class="supports"><span>✓ Highest available quality</span><span>✓ MP3 extraction</span><span>✓ No upload to FluxSave</span></div>
     <div class="error" id="error"></div>
+    <button type="button" id="copy-diagnostics">Copy safe diagnostic report</button>
+    <section class="card" id="playlist-picker"><h2>Select playlist videos</h2><div id="playlist-items"></div><button class="primary" type="button" id="playlist-add">Add selected to queue</button></section>
     <section class="card" id="card">
       <div class="media"><div class="thumb" id="thumb"></div><div class="meta"><small id="platform"></small><h2 id="title"></h2><p id="duration"></p></div></div>
       <div class="tabs"><button class="tab active" data-mode="video">▣ Video</button><button class="tab" data-mode="audio">♫ MP3 Audio</button></div>
@@ -114,6 +116,10 @@
       updateSchedule:["daily","weekly","manual"].includes(savedSettings.updateSchedule)?savedSettings.updateSchedule:"daily"
     };
     const state={mode:settings.defaultMode,quality:"best",info:null,currentUrl:"",queue:[],running:false};
+    try {
+      const restored=JSON.parse(localStorage.getItem("fluxsave-queue")||"[]");
+      if(Array.isArray(restored))state.queue=restored.filter(job=>job&&typeof job.url==="string").map(job=>({...job,directUrl:"",needsAnalysis:true,status:job.status==="done"?"done":"paused",percent:0,eta:"",speed:"",error:""}));
+    } catch {}
     async function loadAppInfo(){
       if(!isDesktop)return;
       try{const info=await window.fluxsave.appInfo();$("version-badge").textContent=`v${info.version}`;$("app-version-info").textContent=`v${info.version}`;$("app-build-info").textContent=`Built ${info.buildDate} · ${info.platform} ${info.architecture} · engine ${info.engineVersion}`;}catch{}
@@ -158,12 +164,12 @@
     const formatEta=value=>{const seconds=Math.max(0,Math.round(Number(value)||0));if(!seconds)return "";if(seconds<60)return `${seconds}s remaining`;const minutes=Math.floor(seconds/60);const rest=seconds%60;return `${minutes}m ${String(rest).padStart(2,"0")}s remaining`};
     function setActivity(title,detail="",percent=null,speed="",eta=""){
       $("activity").classList.add("show");$("activity-title").textContent=title;$("activity-detail").textContent=detail||"";
-      if(percent!==null){const safe=Math.max(0,Math.min(100,Number(percent)||0));$("activity-percent").textContent=`${Math.round(safe)}%`;$("activity-fill").style.width=`${safe}%`}
-      $("activity-speed").textContent=speed||((Number(percent)||0)>=100?"Finished":"Preparing connection…");
-      $("activity-eta").textContent=eta||((Number(percent)||0)>=100?"Complete":"Estimating time…");
+      if(percent!==null){const safe=Math.max(0,Math.min(100,Number(percent)||0));$("activity-percent").textContent=`${Math.round(safe)}%`;$("activity-fill").style.width=`${safe}%`}else{$("activity-percent").textContent="Working…";$("activity-fill").style.width="0%"}
+      $("activity-speed").textContent=speed||(title==="Download complete"?"Finished":"");
+      $("activity-eta").textContent=eta||(title==="Download complete"?"Complete":"Estimating time…");
     }
     const authSettings=()=>({useBrowserCookies:settings.useBrowserCookies,browser:settings.loginBrowser});
-    if(isDesktop){window.fluxsave.onEngineStatus(status=>setActivity(status,"FluxSave engine status"));window.fluxsave.onAppUpdateProgress(value=>{$("app-update-progress").classList.add("show");$("app-update-fill").style.width=`${Math.max(0,Math.min(100,value.percent||0))}%`;$("app-update-status").textContent=value.total?`Downloading update · ${Math.round(value.percent||0)}%`:`Downloading update · ${formatBytes(value.received)}`});window.fluxsave.onProgress(value=>{const converting=value.phase==="convert";const finalizing=value.phase==="finalize";const phase=value.phase==="done"?"Download complete":converting?"Converting to H.264 MP4":finalizing?"Joining video and audio":"Downloading segmented file";const eta=value.eta?`${value.eta} remaining${value.etaScope?` (${value.etaScope})`:""}`:formatEta(value.etaSeconds);const speed=value.speed?(converting?`Processing speed ${value.speed}`:`Download speed ${value.speed}`):"";const detail=converting?"Hardware-accelerated video processing":finalizing?"Creating the final playable MP4":"Downloading pieces and joining automatically";setActivity(phase,detail,value.percent||0,speed,eta);const job=state.queue.find(item=>String(item.id)===String(value.jobId));if(job){job.percent=value.percent||0;job.phase=value.phase||"download";job.speed=value.speed||"";job.eta=value.eta||formatEta(value.etaSeconds);job.etaScope=value.etaScope||"";renderQueue()}})}
+    if(isDesktop){window.fluxsave.onEngineStatus(status=>setActivity(status,"FluxSave engine status"));window.fluxsave.onAppUpdateProgress(value=>{$("app-update-progress").classList.add("show");$("app-update-fill").style.width=`${Math.max(0,Math.min(100,value.percent||0))}%`;$("app-update-status").textContent=value.total?`Downloading update · ${Math.round(value.percent||0)}%`:`Downloading update · ${formatBytes(value.received)}`});window.fluxsave.onProgress(value=>{const converting=value.phase==="convert";const finalizing=value.phase==="finalize";const phase=value.phase==="done"?"Download complete":converting?"Converting to H.264 MP4":finalizing?"Joining video and audio":"Downloading segmented file";const eta=value.eta?`${value.eta} remaining${value.etaScope?` (${value.etaScope})`:""}`:formatEta(value.etaSeconds);const speed=value.speed?(converting?`Processing speed ${value.speed}`:`Download speed ${value.speed}`):"";const detail=converting?"Hardware-accelerated video processing":finalizing?"Creating the final playable MP4":"Downloading pieces and joining automatically";setActivity(phase,detail,value.percent??null,speed,eta);const job=state.queue.find(item=>String(item.id)===String(value.jobId));if(job){job.percent=value.percent??null;job.phase=value.phase||"download";job.speed=value.speed||"";job.eta=value.eta||formatEta(value.etaSeconds);job.etaScope=value.etaScope||"";renderQueue()}})}
     const time=s=>s?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")} • Public media`:"Duration unavailable";
     const qualityLabel=job=>job.mode==="audio"?`${job.quality} kbps MP3`:job.quality==="best"?"Best available MP4":`${job.quality}p MP4`;
     const isTestUrl=url=>url.includes("example.com/fluxsave-test/");
@@ -229,6 +235,7 @@
     }
 
     function renderQueue(){
+      try { localStorage.setItem("fluxsave-queue",JSON.stringify(state.queue.map(({directUrl,auth,...job})=>job))); } catch {}
       $("queue").style.display=state.queue.length?"block":"none";
       $("queue-count").textContent=state.queue.length;
       $("download-all").disabled=state.running||!state.queue.some(job=>job.status!=="done");
@@ -241,15 +248,15 @@
         const title=document.createElement("strong");title.textContent=job.title;
         const detail=document.createElement("small");detail.textContent=job.error||`${job.platform} · ${qualityLabel(job)}`;
         copy.append(title,detail);
-        const status=document.createElement("span");status.className=`status ${job.status}`;status.textContent=job.status==="downloading"?`${Math.round(job.percent||0)}%`:job.status;
+        const status=document.createElement("span");status.className=`status ${job.status}`;status.textContent=job.status==="downloading"?(job.percent==null?"Working…":`${Math.round(job.percent)}%`):job.status;
         const controls=document.createElement("div");controls.className="queue-controls";
         const up=document.createElement("button");up.textContent="↑";up.title="Move up";up.disabled=state.running||index===0;
         up.onclick=()=>{[state.queue[index-1],state.queue[index]]=[state.queue[index],state.queue[index-1]];renderQueue()};
         const down=document.createElement("button");down.textContent="↓";down.title="Move down";down.disabled=state.running||index===state.queue.length-1;
         down.onclick=()=>{[state.queue[index],state.queue[index+1]]=[state.queue[index+1],state.queue[index]];renderQueue()};
         const pause=document.createElement("button");pause.textContent=job.status==="paused"?"▶":"Ⅱ";pause.title=job.status==="paused"?"Resume queued item":"Pause queued item";
-        pause.disabled=!["waiting","failed","paused"].includes(job.status);
-        pause.onclick=()=>{job.status=job.status==="paused"?"waiting":"paused";renderQueue()};
+        pause.disabled=!["waiting","failed","paused","downloading"].includes(job.status);
+        pause.onclick=()=>{if(job.status==="downloading"){job.pauseRequested=true;job.status="pausing";window.fluxsave?.pause(job.id)}else{job.status=job.status==="paused"?"waiting":"paused"}renderQueue()};
         controls.append(up,down,pause);
         const remove=document.createElement("button");remove.className="remove";remove.textContent=job.status==="downloading"?"■":"×";remove.title=job.status==="downloading"?"Cancel this download":"Remove from queue";remove.disabled=state.running&&job.status!=="downloading";
         remove.onclick=()=>{if(job.status==="downloading"){job.cancelRequested=true;job.status="cancelling";window.fluxsave?.cancel(job.id);renderQueue();return}state.queue=state.queue.filter(item=>item.id!==job.id);renderQueue()};
@@ -269,10 +276,13 @@
         return;
       }
       if(isDesktop){
+        job.auth=job.auth||authSettings();
+        if(job.pauseRequested||job.cancelRequested)throw new Error("Download stopped.");
         if(job.needsAnalysis){
           const fresh=await window.fluxsave.analyze({url:job.url,auth:job.auth||authSettings()});
           job.title=fresh.title||job.title;job.platform=fresh.platform||job.platform;job.directUrl=fresh.directUrl||job.directUrl;job.sourceHeight=fresh.sourceHeight||0;job.duration=fresh.duration||0;job.needsAnalysis=false;renderQueue();
         }
+        if(job.pauseRequested||job.cancelRequested)throw new Error("Download stopped.");
         const result=await window.fluxsave.download(job);
         const items=desktopHistory();
         items.unshift({title:job.title,url:job.url,quality:qualityLabel(job),location:result.path,filename:result.name,completedAt:new Date().toISOString()});
@@ -340,8 +350,10 @@
         }
         const info=await infoForUrl(requestedUrl);
         if(info.entries?.length){
-          info.entries.forEach(entry=>state.queue.push(queuedJob(entry.url,entry)));
-          renderQueue();$("url").value="";$("error").textContent=`Added ${info.entries.length} playlist items to the queue.`;return;
+          const list=$("playlist-items");list.replaceChildren();
+          const choices=info.entries.map(entry=>{const label=document.createElement("label");label.style.cssText="display:block;padding:8px";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=true;label.append(checkbox,document.createTextNode(entry.title||entry.url));list.append(label);return{entry,checkbox}});
+          $("playlist-picker").style.display="block";
+          $("playlist-add").onclick=()=>{for(const {entry,checkbox} of choices){if(checkbox.checked&&!state.queue.some(job=>job.url===entry.url))state.queue.push(queuedJob(entry.url,entry))}renderQueue();$("playlist-picker").style.display="none"};return;
         }
         state.info=info;state.currentUrl=requestedUrl;
         $("title").textContent=info.title;$("platform").textContent="● "+info.platform+" link detected";
@@ -374,10 +386,7 @@
 
     $("download").onclick=async()=>{
       const job=currentJob();if(!job||state.running)return;
-      state.running=true;$("download").disabled=true;$("download").firstElementChild.textContent="Downloading and processing...";$("progress").style.display="block";
-      setActivity("Starting download","Preparing the selected format",0);
-      try{const result=await fetchDownload(job);setActivity("Download complete",result?.name||"Saved to your Downloads folder",100)}catch(error){$("error").textContent=error.message||"Download failed.";setActivity("Download failed",error.message||"Please try again",0)}
-      finally{state.running=false;$("download").disabled=false;$("download").firstElementChild.textContent="Download now";$("progress").style.display="none";renderQueue()}
+      state.queue.push(job);renderQueue();$("download-all").click();return;
     };
 
     $("download-all").onclick=async()=>{
@@ -385,14 +394,14 @@
       const jobs=state.queue.filter(job=>job.status!=="done"&&job.status!=="paused");let cursor=0;
       const worker=async()=>{
         while(cursor<jobs.length){
-          const job=jobs[cursor++];job.status="downloading";job.error="";job.percent=0;job.speed="";job.eta="";job.phase="download";job.cancelRequested=false;renderQueue();
+          const job=jobs[cursor++];if(job.status==="paused")continue;job.pauseRequested=false;job.status="downloading";job.error="";job.percent=0;job.speed="";job.eta="";job.phase="download";job.cancelRequested=false;renderQueue();
           try{await fetchDownload(job);job.status="done";job.percent=100}
-          catch(error){job.status=job.cancelRequested?"cancelled":"failed";job.error=job.cancelRequested?"Download cancelled.":(error.message||"Download failed.")}
+          catch(error){job.status=job.pauseRequested?"paused":job.cancelRequested?"cancelled":"failed";job.error=job.pauseRequested?"Partial files kept. Resume, then select Download all. Processing may restart.":job.cancelRequested?"Download cancelled.":(error.message||"Download failed.")}
           renderQueue();
         }
       };
       await Promise.all(Array.from({length:Math.min(settings.parallelDownloads,jobs.length)},worker));
-      state.running=false;$("progress").style.display="none";setActivity("Queue complete",`${jobs.length} download${jobs.length===1?"":"s"} processed`,100);renderQueue();
+      state.running=false;$("progress").style.display="none";const done=jobs.filter(job=>job.status==="done").length;setActivity("Queue stopped",`${done}/${jobs.length} completed · ${jobs.filter(job=>job.status==="paused").length} paused`,done===jobs.length?100:0);renderQueue();
     };
 
     function syncSettings(){
@@ -465,6 +474,7 @@
     }
     syncSettings();
     loadAppInfo();
+    $("copy-diagnostics").onclick=async()=>{const info=isDesktop?await window.fluxsave.appInfo():{};const report={version:info.version,platform:info.platform,architecture:info.architecture,engineVersion:info.engineVersion,jobs:state.queue.map(job=>({status:job.status,phase:job.phase,mode:job.mode,quality:job.quality})),errorPresent:Boolean($("error").textContent)};try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));$("copy-diagnostics").textContent="Report copied (no URLs, titles, paths or credentials)"}catch{$("copy-diagnostics").textContent="Clipboard unavailable"}};
     setTimeout(()=>checkAppUpdate(false).catch(()=>{}),1500);
     setInterval(()=>checkAppUpdate(false).catch(()=>{}),30*60*1000);
     loadInstagramStatus();

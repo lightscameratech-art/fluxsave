@@ -1,7 +1,7 @@
 {
   "name": "fluxsave-desktop",
-  "version": "1.5.1",
-  "buildDate": "2026-11-09",
+  "version": "1.5.2",
+  "buildDate": "2026-12-08",
   "description": "Native high-quality social media downloader for macOS and Windows",
   "main": "main.cjs",
   "author": "FluxSave",
