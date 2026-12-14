@@ -13,6 +13,7 @@ const cancelledJobs = new Set();
 const pausedJobs = new Set();
 let appUpdateCheckPromise = null;
 let appUpdateDownloadPromise = null;
+let verifiedAppInstaller = null;
 
 const releaseApiUrl = "https://api.github.com/repos/lightscameratech-art/fluxsave/releases/latest";
 
@@ -497,10 +498,40 @@ async function pinterestInfo(url) {
   };
 }
 
+async function spotifyMatches(url) {
+  const match = new URL(url).pathname.match(/^\/(?:intl-[a-z]+\/)?(track|album)\/([a-zA-Z0-9]{22})\/?$/);
+  if (!match) throw new Error("Paste a Spotify track or album link.");
+  const [, kind, id] = match;
+  const response = await fetch("https://open.spotify.com/embed/" + kind + "/" + id, {signal: AbortSignal.timeout(15000)});
+  if (!response.ok) throw new Error("Spotify track details unavailable. Try again later.");
+  const json = (await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s)?.[1];
+  const track = json && JSON.parse(json)?.props?.pageProps?.state?.data?.entity;
+  if (kind === "album") {
+    const tracks = (track?.trackList || []).filter(t=>/^spotify:track:[a-zA-Z0-9]{22}$/.test(t.uri));
+    if (!tracks.length) throw new Error("No public tracks found for this album.");
+    const entries = tracks.map(t=>({title:t.title,artist:t.subtitle,duration:Math.round(t.duration/1000),url:"https://open.spotify.com/track/"+t.uri.split(":")[2]}));
+    if (entries.length === 1) return spotifyMatches(entries[0].url);
+    return {spotifyAlbum:true,title:track.title,entries};
+  }
+  const artist = track?.artists?.[0]?.name;
+  if (!artist || !track.title || !(track.duration > 0)) throw new Error("Could not read the Spotify artist, title and duration.");
+  const engine = await ensureEngine();
+  const output = await run(engine.ytdlp, ["--ignore-config","--flat-playlist","--dump-json","--socket-timeout","12","--retries","1","--",
+    "ytsearch6:" + artist + " " + track.title + " official audio"]);
+  const normalize = value => String(value).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+  const entries = output.trim().split("\n").filter(Boolean).map(line=>JSON.parse(line))
+    .filter(v=>/^[\w-]{11}$/.test(v.id) && Math.abs(v.duration-track.duration/1000)<=6 &&
+      normalize(v.title).includes(normalize(track.title)) && normalize(v.title+" "+(v.channel||"")).includes(normalize(artist)))
+    .map(v=>({url:"https://www.youtube.com/watch?v="+v.id,title:artist+" - "+track.title,
+      sourceTitle:v.title,channel:v.channel||v.uploader||"Unknown channel",duration:v.duration,platform:"YouTube"}));
+  if (!entries.length) throw new Error("No close YouTube match found. Paste a source link you have permission to save.");
+  return {spotifyMatch:true,title:artist+" - "+track.title,duration:Math.round(track.duration/1000),entries};
+}
+
 ipcMain.handle("analyze", async (_event, request) => {
   const url = typeof request === "string" ? request : request?.url;
   if (isSpotifyUrl(url)) {
-    throw new Error("Spotify tracks are DRM-protected. FluxSave cannot download or bypass Spotify streams.");
+    return spotifyMatches(url);
   }
   const engine = await ensureEngine();
   try {
@@ -640,7 +671,7 @@ ipcMain.handle("app-info", async () => {
   try { engineVersion = await videoEngineVersion(); } catch (_) {}
   return {
     version: app.getVersion(),
-    buildDate: "2026-12-08",
+    buildDate: "2026-12-14",
     platform: process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "Windows" : process.platform,
     architecture: process.arch,
     engineVersion
@@ -649,7 +680,17 @@ ipcMain.handle("app-info", async () => {
 
 ipcMain.handle("check-app-update", async () => checkForAppUpdate());
 
-ipcMain.handle("download-app-update", async () => {
+ipcMain.handle("open-app-update", async () => {
+  if (!verifiedAppInstaller) throw new Error("Download the update first.");
+  const hash = require("crypto").createHash("sha256");
+  for await (const chunk of fs.createReadStream(verifiedAppInstaller.path)) hash.update(chunk);
+  if (`sha256:${hash.digest("hex")}` !== verifiedAppInstaller.digest) throw new Error("Installer changed. Download the update again.");
+  const error = await shell.openPath(verifiedAppInstaller.path);
+  if (error) throw new Error(error);
+  return { message: "Installer opened. Replace FluxSave in Applications to finish." };
+});
+
+ipcMain.handle("download-app-update", async (_event, options = {}) => {
   if (appUpdateDownloadPromise) return appUpdateDownloadPromise;
   appUpdateDownloadPromise = (async () => {
     const update = await checkForAppUpdate();
@@ -668,12 +709,13 @@ ipcMain.handle("download-app-update", async () => {
     if (`sha256:${hash.digest("hex")}` !== update.assetDigest.toLowerCase()) {
       throw new Error("Installer checksum mismatch. Do not install this file; download again.");
     }
-    const openError = await shell.openPath(destination);
+    verifiedAppInstaller = { path: destination, digest: update.assetDigest.toLowerCase() };
+    const openError = options.deferOpen ? "" : await shell.openPath(destination);
     return {
       downloaded: true,
       path: destination,
       name: path.basename(destination),
-      message: openError
+      message: options.deferOpen ? "Update ready. Open the installer to finish." : openError
         ? `Update downloaded to ${destination}. Open it to install.`
         : "Update downloaded and opened. Replace FluxSave in Applications to finish."
     };

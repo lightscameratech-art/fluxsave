@@ -1,3 +1,17 @@
+test("Spotify match requires a recording choice and queues YouTube audio",async()=>{
+ const h=desktopHarness();
+ const url="https://www.youtube.com/watch?v=HzLdmvxt1OA";
+ h.api.analyze=async()=>({spotifyMatch:true,title:"Moopathyar",duration:243,entries:[{url,title:"Moopathyar",channel:"Test",duration:240,sourceTitle:"Lyrics",platform:"YouTube"}]});
+ h.elements.url.value="https://open.spotify.com/album/79AONuETglgT8VUBC2Guy0";
+ await h.elements.form.onsubmit({preventDefault(){}});
+ assert.equal(h.elements["playlist-add"].disabled,true);
+ h.elements["playlist-items"].children[1].children[0].onchange();
+ h.elements["playlist-add"].onclick();
+ const [job]=JSON.parse(h.storage.get("fluxsave-queue"));
+ assert.equal(job.url,url);
+ assert.equal(job.mode,"audio");
+});
+
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -152,5 +166,40 @@ test("playlist picker queues only selected entries",async()=>{
  h.elements["playlist-items"].children[1].children[0].checked=false;
  h.elements["playlist-add"].onclick();
  assert.equal(h.elements["queue-count"].textContent,1);
+});
+
+test("update button appears only for an installable update and opens after download",async()=>{
+ const h=desktopHarness();
+ h.api.checkAppUpdate=async()=>({updateAvailable:false,currentVersion:"1.5.2"});
+ await h.elements["app-update-check"].onclick();
+ assert.equal(h.elements["update-banner"].hidden,true);
+ h.api.checkAppUpdate=async()=>({updateAvailable:true,assetAvailable:true,latestVersion:"1.5.3"});
+ await h.elements["app-update-check"].onclick();
+ assert.equal(h.elements["update-banner"].hidden,false);
+ assert.equal(h.elements["update-banner"].textContent,"↻ Update FluxSave");
+ let finish,downloads=0,opened=0;
+ h.api.downloadAppUpdate=()=>{downloads++;return new Promise(r=>finish=r)};
+ h.api.openAppUpdate=async()=>{opened++;return {message:"Installer opened"}};
+ const pending=h.elements["update-banner"].onclick();
+ assert.equal(h.elements["update-banner"].disabled,true);
+ await h.elements["update-banner"].onclick();
+ assert.equal(downloads,1);
+ finish({downloaded:true,message:"Ready"});
+ await pending;
+ assert.equal(h.elements["update-banner"].textContent,"Open installer");
+ assert.equal(opened,0);
+ await h.elements["update-banner"].onclick();
+ assert.equal(opened,1);
+});
+
+test("update download failure keeps a retry available",async()=>{
+ const h=desktopHarness();
+ h.api.checkAppUpdate=async()=>({updateAvailable:true,assetAvailable:true,latestVersion:"1.5.3"});
+ await h.elements["app-update-check"].onclick();
+ h.api.downloadAppUpdate=async()=>{throw Error("Network unavailable")};
+ await h.elements["update-banner"].onclick();
+ assert.equal(h.elements["update-banner"].disabled,false);
+ assert.equal(h.elements["update-banner"].textContent,"↻ Update FluxSave");
+ assert.equal(h.elements["app-update-status"].textContent,"Network unavailable");
 });
 

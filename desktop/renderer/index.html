@@ -30,10 +30,11 @@
     .settings{display:none;position:fixed;z-index:20;right:24px;top:68px;width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 88px);overflow:auto;padding:20px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 75px #15171335;text-align:left}.settings.open{display:block}.settings-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px}.settings-head h2{font-size:20px;margin:0}.settings-close{background:transparent;font-size:21px;color:#777}.setting-row{display:grid;grid-template-columns:1fr 145px;gap:14px;align-items:center;padding:12px 0;border-top:1px solid #eeece5}.setting-copy strong,.setting-copy small{display:block}.setting-copy strong{font-size:13px}.setting-copy small{font-size:10px;color:#858781;margin-top:4px;line-height:1.35}.setting-row select{width:100%;padding:10px;border:1px solid var(--line);border-radius:7px;background:#f8f7f2;font-weight:700}.settings-save{width:100%;margin-top:15px}.fixed-setting{font:800 10px monospace;color:#668000;text-align:right}.update-card{display:none;grid-column:1/-1;padding:12px;border:1px solid #d9dfc2;border-radius:8px;background:#fbfff0}.update-card.show{display:block}.update-card strong,.update-card small{display:block}.update-card strong{font-size:12px}.update-card small{margin-top:5px;color:#6f736b;font-size:10px;line-height:1.4;white-space:pre-line}.update-actions{display:flex;gap:7px;margin-top:10px}.update-actions button{flex:1;padding:10px;border-radius:6px}.update-secondary{background:#ecebe5;color:#454842}.update-progress{display:none;height:7px;margin-top:10px;overflow:hidden;border-radius:99px;background:#e3e6da}.update-progress.show{display:block}.update-progress i{display:block;width:0;height:100%;background:#8ead0d;transition:width .2s}
     .history{display:block;text-align:left;background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:16px}.history-head{display:flex;justify-content:space-between;align-items:center}.history-head h3{margin:0}.history-head small{color:#858781}.history-list{display:grid;gap:7px;margin-top:12px}.history-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:10px;background:#f7f6f1;border-radius:8px}.history-item strong,.history-item small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.history-item strong{font-size:11px}.history-item small{font-size:9px;color:#777;margin-top:4px}.history-date{font:700 9px monospace;color:#777;white-space:nowrap}
     @media(max-width:650px){main{padding-top:55px}h1{letter-spacing:-4px}.inputbox{flex-wrap:wrap}.inputbox button{width:100%}.media{align-items:flex-start}.thumb{width:105px;height:78px}.options{grid-template-columns:1fr 1fr}.meta h2{font-size:18px}}
-  </style>
+  .update-banner{border:1px solid #b8dcc9;border-radius:10px;background:#e8f8ee;color:#087b45;padding:10px 16px;font-weight:800;cursor:pointer}.update-banner[hidden]{display:none}.update-banner:disabled{cursor:wait;opacity:.75}.update-banner:focus-visible{outline:3px solid #087b45;outline-offset:3px}
+</style>
 </head>
 <body>
-  <nav><div class="brand">⚡ FluxSave <span class="version-badge" id="version-badge">v1.5.2</span></div><div class="nav-actions"><div class="local">● Running locally</div><button class="settings-button" id="settings-open" type="button" aria-label="Open settings">⚙</button></div></nav>
+  <nav><div class="brand">⚡ FluxSave <span class="version-badge" id="version-badge">v1.5.3</span></div><div class="nav-actions"><button id="update-banner" class="update-banner" type="button" hidden>↻ Update FluxSave</button><div class="local">● Running locally</div><button class="settings-button" id="settings-open" type="button" aria-label="Open settings">⚙</button></div></nav>
   <aside class="settings" id="settings-panel">
     <div class="settings-head"><h2>Settings</h2><button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button></div>
     <div class="setting-row"><div class="setting-copy"><strong>Default download</strong><small>Mode selected after finding a link</small></div><select id="setting-mode"><option value="video">Video</option><option value="audio">MP3 Audio</option></select></div>
@@ -51,7 +52,7 @@
     <div class="setting-row"><div class="setting-copy"><strong>Video engine</strong><small id="engine-update-status">Manually check before packaging a release</small></div><button class="primary" id="engine-update" type="button">Update</button></div>
     <div class="setting-row"><div class="setting-copy"><strong>App update checks</strong><small>Checks one at a time in the background</small></div><select id="setting-updates"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="manual">Manual only</option></select></div>
     <div class="setting-row"><div class="setting-copy"><strong>FluxSave updates</strong><small id="app-update-status">Ready to check for updates</small></div><button class="primary" id="app-update-check" type="button">Check now</button><div class="update-card" id="app-update-card"><strong id="app-update-title"></strong><small id="app-update-notes"></small><div class="update-progress" id="app-update-progress"><i id="app-update-fill"></i></div><div class="update-actions"><button class="primary" id="app-update-download" type="button">Download update</button><button class="update-secondary" id="app-update-later" type="button">Later</button></div></div>
-    <div class="setting-row"><div class="setting-copy"><strong>About FluxSave</strong><small id="app-build-info">Loading version information…</small></div><div class="fixed-setting" id="app-version-info">v1.5.2</div></div>
+    <div class="setting-row"><div class="setting-copy"><strong>About FluxSave</strong><small id="app-build-info">Loading version information…</small></div><div class="fixed-setting" id="app-version-info">v1.5.3</div></div>
     <div class="setting-row"><div class="setting-copy"><strong>Compatibility</strong><small>Clean filenames and playable output</small></div><div class="fixed-setting">H.264 + AAC MP4<br>CLEAN NAMES</div></div>
     <button class="primary settings-save" id="settings-save" type="button">Save settings</button>
   </aside>
@@ -63,7 +64,7 @@
     <div class="supports"><span>✓ Highest available quality</span><span>✓ MP3 extraction</span><span>✓ No upload to FluxSave</span></div>
     <div class="error" id="error"></div>
     <button type="button" id="copy-diagnostics">Copy safe diagnostic report</button>
-    <section class="card" id="playlist-picker"><h2>Select playlist videos</h2><div id="playlist-items"></div><button class="primary" type="button" id="playlist-add">Add selected to queue</button></section>
+    <section class="card" id="playlist-picker"><h2 id="picker-heading">Select playlist videos</h2><div id="playlist-items"></div><button class="primary" type="button" id="playlist-add">Add selected to queue</button></section>
     <section class="card" id="card">
       <div class="media"><div class="thumb" id="thumb"></div><div class="meta"><small id="platform"></small><h2 id="title"></h2><p id="duration"></p></div></div>
       <div class="tabs"><button class="tab active" data-mode="video">▣ Video</button><button class="tab" data-mode="audio">♫ MP3 Audio</button></div>
@@ -126,14 +127,25 @@
     }
     let updateCheckInFlight=null,latestAppUpdate=null;
     const updateInterval=()=>settings.updateSchedule==="weekly"?7*24*60*60*1000:24*60*60*1000;
+    let updateBusy=false,installerReady=false,updateLabel="";
+    function syncUpdateButton(){
+      const visible=installerReady||updateBusy||Boolean(latestAppUpdate?.updateAvailable&&latestAppUpdate?.assetAvailable);
+      const banner=$("update-banner");banner.hidden=!visible;
+      const label=updateBusy?(updateLabel||"Downloading update…"):installerReady?"Open installer":"↻ Update FluxSave";
+      banner.textContent=label;banner.disabled=updateBusy;
+      banner.title=installerReady?"Open the downloaded installer":latestAppUpdate?.latestVersion? `Version ${latestAppUpdate.latestVersion} available`:"";
+      $("app-update-download").textContent=installerReady?"Open installer":"Download update";
+      $("app-update-download").disabled=updateBusy||(!installerReady&&!latestAppUpdate?.assetAvailable);
+    }
     function renderAppUpdate(update){
       latestAppUpdate=update;
+      syncUpdateButton();
       const card=$("app-update-card");
       if(update.updateAvailable){
         $("app-update-status").textContent=`Version ${update.latestVersion} is available`;
         $("app-update-title").textContent=`FluxSave ${update.latestVersion} · ${update.assetAvailable?formatBytes(update.assetSize):"installer unavailable"}`;
         $("app-update-notes").textContent=update.releaseNotes||"A new version is available.";
-        $("app-update-download").disabled=!update.assetAvailable;
+        syncUpdateButton();
         card.classList.add("show");
       }else{
         $("app-update-status").textContent=`Up to date · version ${update.currentVersion}`;
@@ -169,7 +181,7 @@
       $("activity-eta").textContent=eta||(title==="Download complete"?"Complete":"Estimating time…");
     }
     const authSettings=()=>({useBrowserCookies:settings.useBrowserCookies,browser:settings.loginBrowser});
-    if(isDesktop){window.fluxsave.onEngineStatus(status=>setActivity(status,"FluxSave engine status"));window.fluxsave.onAppUpdateProgress(value=>{$("app-update-progress").classList.add("show");$("app-update-fill").style.width=`${Math.max(0,Math.min(100,value.percent||0))}%`;$("app-update-status").textContent=value.total?`Downloading update · ${Math.round(value.percent||0)}%`:`Downloading update · ${formatBytes(value.received)}`});window.fluxsave.onProgress(value=>{const converting=value.phase==="convert";const finalizing=value.phase==="finalize";const phase=value.phase==="done"?"Download complete":converting?"Converting to H.264 MP4":finalizing?"Joining video and audio":"Downloading segmented file";const eta=value.eta?`${value.eta} remaining${value.etaScope?` (${value.etaScope})`:""}`:formatEta(value.etaSeconds);const speed=value.speed?(converting?`Processing speed ${value.speed}`:`Download speed ${value.speed}`):"";const detail=converting?"Hardware-accelerated video processing":finalizing?"Creating the final playable MP4":"Downloading pieces and joining automatically";setActivity(phase,detail,value.percent??null,speed,eta);const job=state.queue.find(item=>String(item.id)===String(value.jobId));if(job){job.percent=value.percent??null;job.phase=value.phase||"download";job.speed=value.speed||"";job.eta=value.eta||formatEta(value.etaSeconds);job.etaScope=value.etaScope||"";renderQueue()}})}
+    if(isDesktop){window.fluxsave.onEngineStatus(status=>setActivity(status,"FluxSave engine status"));window.fluxsave.onAppUpdateProgress(value=>{if(updateBusy){updateLabel=value.total?`Downloading ${Math.round(value.percent||0)}%`:"Downloading update…";if(value.total&&value.received>=value.total)updateLabel="Verifying update…";syncUpdateButton()}$("app-update-progress").classList.add("show");$("app-update-fill").style.width=`${Math.max(0,Math.min(100,value.percent||0))}%`;$("app-update-status").textContent=value.total?`Downloading update · ${Math.round(value.percent||0)}%`:`Downloading update · ${formatBytes(value.received)}`});window.fluxsave.onProgress(value=>{const converting=value.phase==="convert";const finalizing=value.phase==="finalize";const phase=value.phase==="done"?"Download complete":converting?"Converting to H.264 MP4":finalizing?"Joining video and audio":"Downloading segmented file";const eta=value.eta?`${value.eta} remaining${value.etaScope?` (${value.etaScope})`:""}`:formatEta(value.etaSeconds);const speed=value.speed?(converting?`Processing speed ${value.speed}`:`Download speed ${value.speed}`):"";const detail=converting?"Hardware-accelerated video processing":finalizing?"Creating the final playable MP4":"Downloading pieces and joining automatically";setActivity(phase,detail,value.percent??null,speed,eta);const job=state.queue.find(item=>String(item.id)===String(value.jobId));if(job){job.percent=value.percent??null;job.phase=value.phase||"download";job.speed=value.speed||"";job.eta=value.eta||formatEta(value.etaSeconds);job.etaScope=value.etaScope||"";renderQueue()}})}
     const time=s=>s?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")} • Public media`:"Duration unavailable";
     const qualityLabel=job=>job.mode==="audio"?`${job.quality} kbps MP3`:job.quality==="best"?"Best available MP4":`${job.quality}p MP4`;
     const isTestUrl=url=>url.includes("example.com/fluxsave-test/");
@@ -319,7 +331,7 @@
       }catch{}
     }
 
-    const supportedLinkPattern=/^https?:\/\/(?:www\.)?(?:youtube\.com|music\.youtube\.com|youtu\.be|instagram\.com|twitter\.com|x\.com|snapchat\.com|pinterest\.[^/]+|spotify\.com)\//i;
+    const supportedLinkPattern=/^https?:\/\/(?:www\.)?(?:youtube\.com|music\.youtube\.com|youtu\.be|instagram\.com|twitter\.com|x\.com|snapchat\.com|pinterest\.[^/]+|(?:open\.)?spotify\.com)\//i;
     let autoFetchTimer=null,lastAutoFetched="";
     function scheduleAutoFetch(delay=650){
       if(autoFetchTimer)clearTimeout(autoFetchTimer);
@@ -341,6 +353,9 @@
       const requestedUrl=$("url").value.trim();
       try{
         const pastedUrls=requestedUrl.split(/\s+/).filter(value=>/^https?:\/\//i.test(value));
+        $("playlist-picker").style.display="none";
+        $("card").style.display="none";
+        if(pastedUrls.length>1&&pastedUrls.some(link=>/^https?:\/\/(?:open\.)?spotify\.com\//i.test(link)))throw Error("Check Spotify tracks one at a time to choose the correct recording.");
         if(pastedUrls.length>1){
           for(const itemUrl of pastedUrls){
             const itemInfo=await infoForUrl(itemUrl);
@@ -349,6 +364,43 @@
           renderQueue();$("url").value="";$("error").textContent=`Added ${pastedUrls.length} links to the queue.`;return;
         }
         const info=await infoForUrl(requestedUrl);
+        if($("url").value.trim()!==requestedUrl)return;
+        $("picker-heading").textContent="Select playlist videos";
+        $("playlist-add").textContent="Add selected to queue";
+        $("playlist-add").disabled=false;
+        if(info.spotifyAlbum){
+          $("picker-heading").textContent=info.title+" · Choose a track to match";
+          const list=$("playlist-items");list.replaceChildren();
+          $("playlist-add").disabled=true;$("playlist-add").textContent="Select a track above";
+          for(const entry of info.entries){
+            const button=document.createElement("button");button.type="button";
+            button.style.cssText="display:block;width:100%;padding:12px;text-align:left;margin:6px 0";
+            button.textContent=entry.title+" · "+entry.artist+" · "+time(entry.duration);
+            button.onclick=()=>{$("url").value=entry.url;$("form").requestSubmit()};
+            list.append(button);
+          }
+          $("playlist-picker").style.display="block";return;
+        }
+        if(info.spotifyMatch){
+          const list=$("playlist-items");list.replaceChildren();
+          $("picker-heading").textContent=info.title+" · "+time(info.duration);
+          const note=document.createElement("p");note.textContent="Choose a YouTube match you have permission to save. Audio is from YouTube, not Spotify.";list.append(note);
+          const add=$("playlist-add");add.disabled=true;add.textContent="Queue MP3 · "+settings.mp3Quality+" kbps";
+          let selected;
+          for(const entry of info.entries){
+            const row=document.createElement("label");row.style.cssText="display:block;padding:12px;text-align:left;cursor:pointer";
+            const radio=document.createElement("input");radio.type="radio";radio.name="recording";
+            radio.onchange=()=>{selected=entry;add.disabled=false};
+            row.append(radio,document.createTextNode(" "+entry.channel+" · "+time(entry.duration)+" — "+entry.sourceTitle));list.append(row);
+          }
+          add.onclick=()=>{
+            if(!selected)return;
+            if(state.queue.some(j=>j.url===selected.url&&j.status!=="done")){$("error").textContent="This recording is already queued.";return}
+            state.queue.push({...queuedJob(selected.url,selected),mode:"audio",quality:settings.mp3Quality});
+            renderQueue();$("playlist-picker").style.display="none";$("url").value="";
+          };
+          $("playlist-picker").style.display="block";return;
+        }
         if(info.entries?.length){
           const list=$("playlist-items");list.replaceChildren();
           const choices=info.entries.map(entry=>{const label=document.createElement("label");label.style.cssText="display:block;padding:8px";const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=true;label.append(checkbox,document.createTextNode(entry.title||entry.url));list.append(label);return{entry,checkbox}});
@@ -448,12 +500,28 @@
     };
     $("app-update-check").onclick=()=>checkAppUpdate(true).catch(()=>{});
     $("app-update-later").onclick=()=>$("app-update-card").classList.remove("show");
-    $("app-update-download").onclick=async()=>{
-      const button=$("app-update-download");button.disabled=true;$("app-update-status").textContent="Starting update download…";$("app-update-progress").classList.add("show");$("app-update-fill").style.width="0%";
-      try{const result=await window.fluxsave.downloadAppUpdate();$("app-update-status").textContent=result.message;$("app-update-fill").style.width=result.downloaded?"100%":"0%"}
-      catch(error){$("app-update-status").textContent=error.message||"Update download failed."}
-      finally{button.disabled=false}
-    };
+    async function handleUpdateAction(){
+      if(updateBusy)return;
+      updateBusy=true;updateLabel=installerReady?"Opening installer…":"Starting download…";syncUpdateButton();
+      try{
+        if(installerReady){
+          const result=await window.fluxsave.openAppUpdate();
+          $("app-update-status").textContent=result.message;
+        }else{
+          $("app-update-progress").classList.add("show");$("app-update-fill").style.width="0%";
+          const result=await window.fluxsave.downloadAppUpdate();
+          installerReady=result.downloaded===true;
+          $("app-update-status").textContent=result.message;
+          if(!installerReady)await checkAppUpdate(true);
+        }
+      }catch(error){
+        $("app-update-status").textContent=error.message||"Update failed. Please retry.";
+        $("settings-panel").classList.add("open");
+        installerReady=false;
+      }finally{updateBusy=false;syncUpdateButton()}
+    }
+    $("app-update-download").onclick=handleUpdateAction;
+    $("update-banner").onclick=handleUpdateAction;
     $("instagram-login").onclick=async()=>{
       const button=$("instagram-login");button.disabled=true;$("instagram-login-status").textContent="Complete login in the Instagram window…";
       try{const result=await window.fluxsave.instagramLogin();$("instagram-login-status").textContent=result.message;await loadInstagramStatus()}catch(error){$("instagram-login-status").textContent=error.message||"Instagram login could not be opened."}
